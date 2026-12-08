@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<!-- file: datahall_diagram.html — diagram alur Data Hall ZanKore untuk belajar -->
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:"Helvetica Neue",Arial,sans-serif; }
+  body { background:#0d1117; color:#e6edf3; padding:40px; }
+  h1 { font-size:26px; margin-bottom:4px; }
+  .sub { color:#8b949e; font-size:14px; margin-bottom:28px; }
+  .legend { display:flex; gap:24px; margin-bottom:24px; font-size:13px; }
+  .legend span { display:flex; align-items:center; gap:8px; }
+  .lg-ns { width:36px; height:0; border-top:4px solid #f0883e; display:inline-block; }
+  .lg-ew { width:36px; height:0; border-top:4px solid #58a6ff; display:inline-block; }
+  .lg-fab { width:36px; height:0; border-top:4px solid #a371f7; display:inline-block; }
+  svg { background:#0d1117; }
+  .box { fill:#161b22; stroke:#30363d; stroke-width:1.5; rx:10; }
+  .border { stroke:#f0883e; stroke-width:2.5; }
+  .spine  { stroke:#d29922; stroke-width:2.5; }
+  .leaf   { stroke:#58a6ff; stroke-width:2.5; }
+  .gpu    { stroke:#3fb950; stroke-width:2.5; }
+  .svc    { stroke:#8b949e; stroke-width:2; }
+  text    { fill:#e6edf3; font-size:14px; text-anchor:middle; }
+  .t-small { font-size:11px; fill:#8b949e; }
+  .t-tag   { font-size:11px; font-weight:bold; }
+  .t-title { font-size:15px; font-weight:bold; }
+  .line-ns { stroke:#f0883e; stroke-width:3; fill:none; }
+  .line-ew { stroke:#58a6ff;  stroke-width:3; fill:none; }
+  .line-fab{ stroke:#a371f7;  stroke-width:3; fill:none; }
+  .arrow { fill:#e6edf3; font-size:11px; }
+</style>
+</head>
+<body>
+<h1>Data Hall — Alur Traffic ZanKore</h1>
+<div class="sub">Dari internet sampai GPU — warna garis = arah traffic. Orange = north-south (masuk/keluar), Biru = east-west (antar server), Ungu = fabric GPU (RDMA, sesi berikutnya).</div>
+
+<div class="legend">
+  <span><i class="lg-ns"></i> North-South (client ↔ internet ↔ cluster)</span>
+  <span><i class="lg-ew"></i> East-West (server ↔ server)</span>
+  <span><i class="lg-fab"></i> GPU fabric (NVLink/RDMA — scale-out training)</span>
+</div>
+
+<svg width="1500" height="1150" viewBox="0 0 1500 1150">
+  <!-- Internet & carrier -->
+  <rect class="box svc" x="600" y="20" width="300" height="52"/>
+  <text x="750" y="42" class="t-title">INTERNET</text>
+  <text x="750" y="60" class="t-small">pengguna / client aplikasi AI</text>
+
+  <!-- Carrier -->
+  <rect class="box svc" x="600" y="110" width="300" height="52"/>
+  <text x="750" y="132" class="t-title">CARRIER / ISP</text>
+  <text x="750" y="150" class="t-small">fiber atau DWDM lambda (sesi lalu)</text>
+
+  <!-- MMR -->
+  <rect class="box svc" x="600" y="200" width="300" height="52"/>
+  <text x="750" y="222" class="t-title">MMR (Meet-Me Room)</text>
+  <text x="750" y="240" class="t-small">cross-connect masuk sini (sesi lalu)</text>
+
+  <!-- internet → carrier → MMR (north-south) -->
+  <line class="line-ns" x1="750" y1="72" x2="750" y2="110"/>
+  <line class="line-ns" x1="750" y1="162" x2="750" y2="200"/>
+  <polygon points="745,196 755,196 750,204" fill="#f0883e"/>
+
+  <!-- BORDER -->
+  <rect class="box border" x="600" y="300" width="300" height="72"/>
+  <text x="750" y="325" class="t-title">BORDER (DC Router / Edge)</text>
+  <text x="750" y="344" class="t-small">BGP bicara ke luar (ASN — sesi lalu)</text>
+  <text x="750" y="360" class="t-small">pintu masuk/keluar SATU-SATUNYA cluster</text>
+
+  <line class="line-ns" x1="750" y1="252" x2="750" y2="300"/>
+  <polygon points="745,296 755,296 750,304" fill="#f0883e"/>
+  <text class="arrow" x="800" y="282">north-south masuk ▼</text>
+
+  <!-- SPINES -->
+  <rect class="box spine" x="330" y="440" width="220" height="60"/>
+  <text x="440" y="464" class="t-title">SPINE 1</text>
+  <text x="440" y="484" class="t-small">router L3, BGP</text>
+  <rect class="box spine" x="950" y="440" width="220" height="60"/>
+  <text x="1060" y="464" class="t-title">SPINE 2</text>
+  <text x="1060" y="484" class="t-small">router L3, BGP</text>
+
+  <!-- border → spines -->
+  <line class="line-ns" x1="660" y1="372" x2="470" y2="440"/>
+  <polygon points="466,432 474,438 476,430" fill="#f0883e"/>
+  <line class="line-ns" x1="840" y1="372" x2="1030" y2="440"/>
+  <polygon points="1024,432 1032,438 1034,430" fill="#f0883e"/>
+
+  <!-- LEAVES -->
+  <rect class="box leaf" x="180" y="600" width="200" height="60"/>
+  <text x="280" y="624" class="t-title">LEAF 1</text>
+  <text x="280" y="644" class="t-small">top-of-rack rack 1</text>
+  <rect class="box leaf" x="430" y="600" width="200" height="60"/>
+  <text x="530" y="624" class="t-title">LEAF 2</text>
+  <text x="530" y="644" class="t-small">top-of-rack rack 2</text>
+  <rect class="box leaf" x="870" y="600" width="200" height="60"/>
+  <text x="970" y="624" class="t-title">LEAF 3</text>
+  <text x="970" y="644" class="t-small">top-of-rack rack 3</text>
+  <rect class="box leaf" x="1120" y="600" width="200" height="60"/>
+  <text x="1220" y="624" class="t-title">LEAF 4</text>
+  <text x="1220" y="644" class="t-small">top-of-rack rack 4</text>
+
+  <!-- spine → leaves (east-west path) -->
+  <line class="line-ew" x1="440" y1="500" x2="280" y2="600"/>
+  <line class="line-ew" x1="440" y1="500" x2="530" y2="600"/>
+  <line class="line-ew" x1="440" y1="500" x2="970" y2="600"/>
+  <line class="line-ew" x1="440" y1="500" x2="1220" y2="600"/>
+  <line class="line-ew" x1="1060" y1="500" x2="280" y2="600"/>
+  <line class="line-ew" x1="1060" y1="500" x2="530" y2="600"/>
+  <line class="line-ew" x1="1060" y1="500" x2="970" y2="600"/>
+  <line class="line-ew" x1="1060" y1="500" x2="1220" y2="600"/>
+
+  <!-- SERVERS -->
+  <rect class="box gpu" x="180" y="740" width="200" height="64"/>
+  <text x="280" y="764" class="t-title">GPU NODE A</text>
+  <text x="280" y="784" class="t-small">rack 1 — GB200</text>
+  <rect class="box gpu" x="430" y="740" width="200" height="64"/>
+  <text x="530" y="764" class="t-title">GPU NODE B</text>
+  <text x="530" y="784" class="t-small">rack 2 — GB200</text>
+  <rect class="box gpu" x="870" y="740" width="200" height="64"/>
+  <text x="970" y="764" class="t-title">GPU NODE C</text>
+  <text x="970" y="784" class="t-small">rack 3 — GB200</text>
+  <rect class="box gpu" x="1120" y="740" width="200" height="64"/>
+  <text x="1220" y="764" class="t-title">GPU NODE D</text>
+  <text x="1220" y="784" class="t-small">rack 4 — GB200</text>
+
+  <!-- leaf → server -->
+  <line class="line-ew" x1="280" y1="660" x2="280" y2="740"/>
+  <line class="line-ew" x1="530" y1="660" x2="530" y2="740"/>
+  <line class="line-ew" x1="970" y1="660" x2="970" y2="740"/>
+  <line class="line-ew" x1="1220" y1="660" x2="1220" y2="740"/>
+
+  <!-- East-West highlight path A→C -->
+  <path class="line-fab" d="M 280 740 L 280 690 Q 280 665 305 665 L 505 665 Q 530 665 530 660" stroke-dasharray="0" opacity="0.0"/>
+  <path class="line-fab" d="M 320 740 C 320 560, 900 560, 940 740"/>
+  <text class="t-tag" x="630" y="556" fill="#a371f7">east-west: A → C
+  (naik ke spine, turun lagi — 3 hop)</text>
+
+  <!-- NVLink note -->
+  <line class="line-fab" x1="530" y1="790" x2="970" y2="790" stroke-dasharray="8 6"/>
+  <text class="t-tag" x="750" y="812" fill="#a371f7">dalam NVL72: NVLink/NVSwitch — bukan ethernet (scale-up, nanti dibahas)</text>
+
+  <!-- Answer box -->
+  <rect class="box svc" x="140" y="900" width="1240" height="200"/>
+  <text x="760" y="935" class="t-title">RINGKASAN ALUR</text>
+  <text x="760" y="965">► NORTH-SOUTH : Internet → Carrier → MMR → Border → Spine → Leaf → GPU   (masuk/keluar cluster)</text>
+  <text x="760" y="995">► EAST-WEST   : GPU A → Leaf 1 → Spine → Leaf 3 → GPU C   (antar server di DALAM cluster)</text>
+  <text x="760" y="1025">► Kenapa lewat spine? Leaf ≠ Leaf terhubung langsung — SEMUA path antar rack WAJIB naik ke spine (3 hop tetap)</text>
+  <text x="760" y="1055">► Border = satu-satunya pintu north-south. Spine/leaf tidak tahu internet ada — mereka hanya bicara east-west + ke border.</text>
+  <text x="760" y="1085" class="t-small">Latihan: warnai path dari Internet ke GPU D (north-south) dan dari GPU B ke GPU D (east-west). Berapa switch yang dilewati masing-masing?</text>
+</svg>
+</body>
+</html>
