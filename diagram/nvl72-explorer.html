@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<!-- NVL72 Rack Explorer — DC Academy. SVG interaktif rack DGX Vera Rubin NVL72.
+     Klik tray → panel detail. Gaya drawing v3. Zoom scroll, pan drag. -->
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>NVL72 Rack Explorer — DC Academy</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { overflow:hidden; background:#0d1117; font-family:"Helvetica Neue",Arial,sans-serif; color:#e6edf3; }
+  #canvas { position:fixed; inset:0; cursor:grab; }
+  #canvas.dragging { cursor:grabbing; }
+  .legend { position:fixed; top:14px; left:14px; background:rgba(22,27,34,.94); border:1px solid #30363d;
+            border-radius:10px; padding:10px 14px; font-size:12.5px; z-index:10; }
+  .legend b { display:block; margin-bottom:6px; font-size:13px; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:7px; }
+  .hint { position:fixed; top:14px; right:14px; background:rgba(22,27,34,.94); border:1px solid #30363d;
+          border-radius:10px; padding:8px 12px; font-size:11.5px; color:#8b949e; z-index:10; max-width:260px; }
+  #panel { position:fixed; right:-430px; top:0; bottom:0; width:410px; background:#161b22;
+           border-left:1px solid #30363d; transition:right .25s; padding:24px; overflow-y:auto; z-index:20; }
+  #panel.open { right:0; }
+  #panel h2 { font-size:20px; margin-bottom:4px; }
+  #panel .type { font-size:11px; font-weight:bold; padding:3px 10px; border-radius:20px; display:inline-block; margin-bottom:14px; }
+  #panel p { font-size:13.5px; line-height:1.65; margin-bottom:12px; color:#c9d1d9; }
+  #panel h3 { font-size:13px; color:#8b949e; text-transform:uppercase; letter-spacing:.5px; margin:18px 0 8px; }
+  .spec-box { background:#10232f; border-left:3px solid #58a6ff; padding:10px 12px; font-size:12.5px; line-height:1.7; border-radius:0 8px 8px 0; }
+  .field-box { background:#12261a; border-left:3px solid #3fb950; padding:10px 12px; font-size:12.5px; line-height:1.6; border-radius:0 8px 8px 0; }
+  .chip { display:inline-block; background:#21262d; border:1px solid #30363d; border-radius:20px;
+          padding:4px 12px; margin:0 6px 6px 0; font-size:12.5px; cursor:pointer; }
+  .chip:hover { background:#30363d; }
+  #close { position:absolute; top:14px; right:14px; background:none; border:none; color:#8b949e; font-size:20px; cursor:pointer; }
+  .cite { font-size:11px; color:#58a6ff; margin-top:6px; }
+</style>
+</head>
+<body>
+<svg id="canvas"></svg>
+
+<div class="legend"><b>Tipe Tray (NVL72)</b>
+  <div><span class="dot" style="background:#76b900"></span>Compute Tray ×18 — GB200 Superchip</div>
+  <div><span class="dot" style="background:#1f6feb"></span>NVSwitch Tray ×9 — fabric NVLink</div>
+  <div><span class="dot" style="background:#8b949e"></span>Power Tray ×6 — 33kW class</div>
+  <div><span class="dot" style="background:#bc8cff"></span>Management / Head-Unit</div>
+</div>
+<div class="hint">scroll = zoom · drag = geser · klik tray = detail<br>22U: atas & tengah = compute/switch, bawah = power.</div>
+
+<div id="panel">
+  <button id="close">✕</button>
+  <h2 id="p-title"></h2>
+  <span id="p-type"></span>
+  <p id="p-summary" style="font-weight:bold"></p>
+  <p id="p-detail"></p>
+  <h3>Spesifikasi</h3>
+  <div id="p-spec" class="spec-box"></div>
+  <h3>Konteks lapangan (Evan)</h3>
+  <div id="p-field" class="field-box"></div>
+  <h3>Terkait</h3>
+  <div id="p-links"></div>
+  <div id="p-cite" class="cite"></div>
+</div>
+
+<script>
+// ============ DATA — edit di sini ============
+// type: compute | switch | power | mgmt
+const TYPE = {
+  compute: { color:"#76b900", label:"COMPUTE TRAY" },
+  switch:  { color:"#1f6feb", label:"NVSWITCH TRAY" },
+  power:   { color:"#8b949e", label:"POWER TRAY" },
+  mgmt:    { color:"#bc8cff", label:"MANAGEMENT" },
+};
+
+const TRAYS = [
+  { u:21, type:"mgmt", id:"mgmt", name:"Head Unit / Mgmt",
+    summary:"Node management rack: BMC, monitoring, provisioning.",
+    detail:"Supervisi rack — agregasi telemetry (temperature, power draw per tray), firmware update, akses konsol. Terhubung ke jaringan OOB (out-of-band) DC.",
+    spec:"Akses: OOB network · BMC · telemetry agregat rack",
+    field:"Saat validasi rack GB200 di EZSVS: cek head unit dulu untuk melihat seluruh status tray sebelum turun tangan fisik.",
+    links:["c1","nvsw","power"], cite:"Pola: NVIDIA DGX NVL72 docs (unofficial explorer)" },
+
+  { u:20, type:"compute", id:"c1", name:"Compute Tray (1×18)",
+    summary:"GB200 Superchip: 2× Blackwell GPU + 1× Grace CPU per superchip.",
+    detail:"Satu compute tray berisi 2 GB200 Superchip — masing-masing 2 GPU Blackwell + 1 CPU Grace. 18 tray = 72 GPU per rack. GPU dalam superchip bicara NVLink langsung; antar-tray lewat NVSwitch tray (fabric di belakang rack).",
+    spec:"18 tray · 72 GPU Blackwell total · ~120kW rack power · liquid-cooled (CDU L2L/L2A)",
+    field:"Kamu pernah validate GPU tray EZSVS: fiber MPO ke compute tray, cek DOM, inspect konektor — semua masuk tray ini.",
+    links:["nvsw","power","computeNet"], cite:"Pola: NVIDIA GB200 NVL72 architecture" },
+
+  { u:19, type:"switch", id:"nvsw", name:"NVSwitch Tray (1×9)",
+    summary:"Fabric NVLink antar tray: 72 GPU bicara any-to-any.",
+    detail:"9 NVSwitch tray membentuk satu fabric NVLink — semua 72 GPU terhubung any-to-any seperti satu GPU raksasa (scale-up). Kabel NVLink trunk ada di belakang rack (cable cartridge). Scale-out antar rack = Ethernet/IB fabric biasa lewat port 400G compute tray.",
+    spec:"9 tray · NVLink 5 · bisection fabric ~1.3 PB/s (kapasitas antar GPU)",
+    field:"'GPU A ke GPU B se-rack' = lewat sini, bukan leaf/spine. Bedakan scale-up (NVLink) vs scale-out (fabric cluster) — sering tertukar di meeting.",
+    links:["c1","computeNet","mgmt"], cite:"Pola: NVIDIA NVLink/NVSwitch whitepaper" },
+
+  { u:18, type:"compute", id:"c2", name:"Compute Tray (2×18)",
+    summary:"Sama dengan tray compute lain — diselingi switch agar trunk pendek.",
+    detail:"Layout fisik NVL72: compute dan NVSwitch berselang-seling agar kabel trunk di belakang pendek dan merata. Depan = server, belakang = fabric NVLink.",
+    spec:"18 compute + 9 switch diselingi di area atas rack",
+    field:"Trace kabel belakang rack: cartridge NVLink besar = fabric internal; fiber MPO 400G = ke fabric cluster (scale-out).",
+    links:["nvsw","computeNet"], cite:"Pola: NVIDIA NVL72 physical layout" },
+
+  { u:17, type:"compute", id:"computeNet", name:"Compute Network Ports (400G)",
+    summary:"Port 400G per tray — pintu scale-out ke cluster fabric.",
+    detail:"Selain NVLink internal, tiap compute tray punya port 400G (BlueField-3 DPU) keluar ke fabric cluster — spine-leaf untuk storage, file system, dan RDMA/RoCE lintas rack.",
+    spec:"4× 400G per tray (BF-3) · masuk leaf switch cluster fabric",
+    field:"Fiber MPO yang kamu inspect → ke sini. Port ini bicara RoCE ke rack lain; NVLink hanya se-rack.",
+    links:["c1","nvsw"], cite:"Pola: NVIDIA GB200 networking" },
+
+  { u:16, type:"power", id:"power", name:"Power Tray (1×6)",
+    summary:"PSU rack ~33kW class, N+2 redundant, feed bus bar 1400A.",
+    detail:"6 power tray di bawah rack, masing-masing ~33kW class. Input dari bus bar 1400A (busway) — sambungan ke MEP. NVL72 liquid-cooled: power tray terhubung loop cooling via manifold, CDU L2L/L2A.",
+    spec:"6 tray · N+2 redundancy · bus bar 1400A · liquid cooling loop",
+    field:"Bus bar 1400A + power shelf 33kW = topik Modul 08/09 (MEP Power) yang belum ditulis. Sambungkan ke CDU L2L/L2A di Modul 06.",
+    links:["mgmt","c1"], cite:"Pola: NVIDIA NVL72 power architecture" },
+];
+// ============ END DATA ============
+
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("canvas");
+const byId = Object.fromEntries(TRAYS.map(t => [t.id, t]));
+TRAYS.forEach(t => { t.linksArr = t.links; });
+
+// rack drawing: 22U, tiap U = 74px
+const U_H = 74, RACK_U = 22;
+const RACK_X = 380, RACK_Y = 150, RACK_W = 560;
+const RACK_H = RACK_U * U_H;
+const trayY = u => RACK_Y + (RACK_U - u) * U_H; // U21 paling atas
+
+// frame + judul
+const frame = document.createElementNS(NS, "rect");
+frame.setAttribute("x", 180); frame.setAttribute("y", 60);
+frame.setAttribute("width", 1000); frame.setAttribute("height", RACK_H + 200);
+frame.setAttribute("rx", 14); frame.setAttribute("fill", "none");
+frame.setAttribute("stroke", "#21262d"); frame.setAttribute("stroke-width", "2");
+svg.appendChild(frame);
+const title = document.createElementNS(NS, "text");
+title.setAttribute("x", 220); title.setAttribute("y", 104);
+title.setAttribute("font-size", "26"); title.setAttribute("font-weight", "bold"); title.setAttribute("fill", "#e6edf3");
+title.textContent = "DGX VERA RUBIN NVL72 — RACK EXPLORER";
+svg.appendChild(title);
+const sub = document.createElementNS(NS, "text");
+sub.setAttribute("x", 220); sub.setAttribute("y", 130);
+sub.setAttribute("font-size", "13"); sub.setAttribute("fill", "#8b949e");
+sub.textContent = "22U · 18 compute · 9 NVSwitch · 6 power · klik tray untuk detail";
+svg.appendChild(sub);
+
+// chassis
+const chassis = document.createElementNS(NS, "rect");
+chassis.setAttribute("x", RACK_X); chassis.setAttribute("y", RACK_Y);
+chassis.setAttribute("width", RACK_W); chassis.setAttribute("height", RACK_H);
+chassis.setAttribute("rx", "10"); chassis.setAttribute("fill", "#11161d");
+chassis.setAttribute("stroke", "#3d444d"); chassis.setAttribute("stroke-width", "3");
+svg.appendChild(chassis);
+
+// label U di kiri + garis grid
+for (let u = RACK_U; u >= 1; u--) {
+  const y = trayY(u);
+  const t = document.createElementNS(NS, "text");
+  t.setAttribute("x", RACK_X - 24); t.setAttribute("y", y + 20);
+  t.setAttribute("text-anchor", "middle"); t.setAttribute("font-size", "11");
+  t.setAttribute("fill", "#58a6ff"); t.textContent = "U" + u;
+  svg.appendChild(t);
+  const line = document.createElementNS(NS, "line");
+  line.setAttribute("x1", RACK_X); line.setAttribute("x2", RACK_X + RACK_W);
+  line.setAttribute("y1", y + U_H); line.setAttribute("y2", y + U_H);
+  line.setAttribute("stroke", "#1c2128"); line.setAttribute("stroke-width", "1");
+  svg.appendChild(line);
+}
+
+// trays (U terdata) — digambar setelah grid
+const trayEls = [];
+TRAYS.forEach(t => {
+  const y = trayY(t.u);
+  const g = document.createElementNS(NS, "g");
+  g.style.cursor = "pointer";
+  const halo = document.createElementNS(NS, "rect");
+  halo.setAttribute("x", RACK_X + 10); halo.setAttribute("y", y + 2);
+  halo.setAttribute("width", RACK_W - 20); halo.setAttribute("height", U_H - 4);
+  halo.setAttribute("rx", "10"); halo.setAttribute("fill", "none");
+  halo.setAttribute("stroke", "#e6edf3"); halo.setAttribute("stroke-width", "1.5"); halo.setAttribute("opacity", "0");
+  g.appendChild(halo);
+  const card = document.createElementNS(NS, "rect");
+  card.setAttribute("x", RACK_X + 16); card.setAttribute("y", y + 8);
+  card.setAttribute("width", RACK_W - 32); card.setAttribute("height", U_H - 16);
+  card.setAttribute("rx", "8"); card.setAttribute("fill", TYPE[t.type].color + "14");
+  card.setAttribute("stroke", TYPE[t.type].color); card.setAttribute("stroke-width", "2");
+  g.appendChild(card);
+  const tt = document.createElementNS(NS, "text");
+  tt.setAttribute("x", RACK_X + 40); tt.setAttribute("y", y + 34);
+  tt.setAttribute("font-size", "15"); tt.setAttribute("font-weight", "bold"); tt.setAttribute("fill", "#e6edf3");
+  tt.textContent = t.name;
+  g.appendChild(tt);
+  const ts = document.createElementNS(NS, "text");
+  ts.setAttribute("x", RACK_X + 40); ts.setAttribute("y", y + 54);
+  ts.setAttribute("font-size", "11.5"); ts.setAttribute("fill", "#8b949e");
+  ts.textContent = t.summary.length > 62 ? t.summary.slice(0, 61) + "…" : t.summary;
+  g.appendChild(ts);
+  const led = document.createElementNS(NS, "circle");
+  led.setAttribute("cx", RACK_X + RACK_W - 44); led.setAttribute("cy", y + U_H/2 - 2);
+  led.setAttribute("r", "7"); led.setAttribute("fill", TYPE[t.type].color);
+  led.setAttribute("opacity", "0.85");
+  g.appendChild(led);
+  svg.appendChild(g);
+  g.addEventListener("click", e => { e.stopPropagation(); openPanel(t); highlight(t); });
+  trayEls.push({ halo, t });
+});
+
+// slot kosong (U tanpa data) — placeholder visual
+for (let u = 1; u <= RACK_U; u++) {
+  if (TRAYS.some(t => t.u === u)) continue;
+  const y = trayY(u);
+  const card = document.createElementNS(NS, "rect");
+  card.setAttribute("x", RACK_X + 16); card.setAttribute("y", y + 14);
+  card.setAttribute("width", RACK_W - 32); card.setAttribute("height", U_H - 28);
+  card.setAttribute("rx", "6"); card.setAttribute("fill", "#161b22");
+  card.setAttribute("stroke", "#21262d"); card.setAttribute("stroke-width", "1");
+  svg.appendChild(card);
+  const t = document.createElementNS(NS, "text");
+  t.setAttribute("x", RACK_X + RACK_W/2); t.setAttribute("y", y + U_H/2 + 4);
+  t.setAttribute("text-anchor", "middle"); t.setAttribute("font-size", "11");
+  t.setAttribute("fill", "#3d444d"); t.textContent = "— slot U" + u + " (tambah di DATA) —";
+  svg.appendChild(t);
+}
+
+// panel
+const panel = document.getElementById("panel");
+function openPanel(t) {
+  document.getElementById("p-title").textContent = t.name;
+  const tp = document.getElementById("p-type");
+  tp.textContent = TYPE[t.type].label;
+  tp.style.background = TYPE[t.type].color + "22";
+  tp.style.color = TYPE[t.type].color;
+  document.getElementById("p-summary").textContent = t.summary;
+  document.getElementById("p-detail").textContent = t.detail;
+  document.getElementById("p-spec").textContent = t.spec;
+  document.getElementById("p-field").textContent = t.field;
+  const lk = document.getElementById("p-links");
+  lk.innerHTML = "";
+  t.linksArr.forEach(l => {
+    if (!byId[l]) return;
+    const ch = document.createElement("span");
+    ch.className = "chip";
+    ch.textContent = byId[l].name;
+    ch.onclick = () => { openPanel(byId[l]); highlight(byId[l]); };
+    lk.appendChild(ch);
+  });
+  document.getElementById("p-cite").textContent = "📓 " + t.cite;
+  panel.classList.add("open");
+}
+function highlight(sel) {
+  trayEls.forEach(({ halo, t }) => {
+    const on = sel && (t.id === sel.id || sel.linksArr.includes(t.id) || t.linksArr.includes(sel.id));
+    halo.setAttribute("opacity", on ? 0.7 : 0);
+  });
+}
+document.getElementById("close").onclick = () => { panel.classList.remove("open"); highlight(null); };
+
+// view + pan + zoom
+let view = { x: 0, y: 0, k: 0.85 };
+function applyView() { svg.setAttribute("viewBox", `${view.x} ${view.y} ${1500/view.k} ${1000/view.k}`); }
+applyView();
+let panning = false, panStart = null;
+svg.addEventListener("mousedown", e => { panning = true; panStart = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y }; svg.classList.add("dragging"); });
+window.addEventListener("mouseup", () => { panning = false; svg.classList.remove("dragging"); });
+window.addEventListener("mousemove", e => {
+  if (!panning) return;
+  view.x = panStart.vx - (e.clientX - panStart.x) * (1500/view.k/window.innerWidth);
+  view.y = panStart.vy - (e.clientY - panStart.y) * (1000/view.k/window.innerHeight);
+  applyView();
+});
+svg.addEventListener("wheel", e => {
+  e.preventDefault();
+  const rect = svg.getBoundingClientRect();
+  const mx = view.x + (e.clientX - rect.left) * (1500/view.k/rect.width);
+  const my = view.y + (e.clientY - rect.top) * (1000/view.k/rect.height);
+  const f = e.deltaY < 0 ? 1.15 : 0.87;
+  const nk = Math.min(4, Math.max(0.3, view.k * f));
+  view.x = mx - (mx - view.x) * (view.k / nk);
+  view.y = my - (my - view.y) * (view.k / nk);
+  view.k = nk;
+  applyView();
+}, { passive: false });
+</script>
+</body>
+</html>
